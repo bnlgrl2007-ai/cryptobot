@@ -7,11 +7,15 @@ LUNA (azzerata nel 2022), FTT (FTX fallita), MATIC (rinominata). Così il test n
 
 ## 1. Cosa NON funziona (ed è stato scartato)
 
-| Tipo di strategia | Risultato dopo le commissioni |
-|---|---|
-| Trading veloce su candele da 15 minuti (tutte le varianti) | **In perdita** su quasi tutte le monete: le commissioni si mangiano tutto |
-| "Compra quando crolla" (RSI, Bollinger) su 15 min / 1 ora | Circa zero o negativo |
-| Strategie a 1 ora | Debolmente positive, molto instabili |
+180 varianti per velocità (5 famiglie di strategie), 10 monete, 2021-2026, dopo le commissioni:
+
+| Velocità | Varianti in perdita | Risultato mediano all'anno | Migliore (Sharpe) |
+|---|---|---|---|
+| Candele da 15 minuti | **97%** | **-27%** | 0,24 |
+| Candele da 1 ora | 77% | -6% | 0,55 |
+| Candele da 4 ore | 28% | 0% | 0,83 |
+
+Le strategie "compra quando crolla" (RSI, Bollinger) sono circa a zero o negative a tutte le velocità.
 
 **Conclusione:** con le commissioni reali (circa 0,1% per operazione) il trading ultraveloce non è profittevole
 per un piccolo investitore. Il bot quindi opera su candele da 4 ore: controlla il mercato in continuazione,
