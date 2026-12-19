@@ -103,3 +103,25 @@ def test_cards_render(cfg, market_data):
                  explain.health_check(eng, now), explain.readiness_card(eng.readiness(now))):
         assert len(text) < 4096
         assert "nan" not in text.lower().replace("finanza", "")
+
+
+def test_pause_during_tick_is_not_lost(cfg, market_data):
+    """Una pausa chiesta da Telegram mentre il motore lavora non deve andare persa."""
+    import threading
+    import time as _t
+    eng, m = run_engine(cfg, market_data, n=20)
+    closes = market_data[0]
+    orig = eng.source.decide
+
+    def slow_decide(bar, p):
+        _t.sleep(0.5)
+        return orig(bar, p)
+    eng.source.decide = slow_decide
+    bar = closes.index[920]
+    m.set_time(bar)
+    th = threading.Thread(target=eng.tick, args=(bar + BAR + pd.Timedelta(seconds=30),))
+    th.start()
+    _t.sleep(0.1)
+    eng.pause(True)          # arriva durante il ciclo
+    th.join()
+    assert eng.state()["paused"] is True

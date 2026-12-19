@@ -11,6 +11,7 @@ Il motore è lo stesso in simulazione, con soldi veri e nei test sul passato (re
 from __future__ import annotations
 
 import logging
+import threading
 import traceback
 from dataclasses import replace
 
@@ -48,6 +49,9 @@ class Engine:
         self.notify_enabled = notify
         self._eur_cache = (None, None)
         self._fail_count = 0
+        # un solo "giro" alla volta: il ciclo automatico e i comandi da Telegram (pausa, stop)
+        # non possono mai modificare portafoglio e stato nello stesso istante
+        self._lock = threading.RLock()
         st = self.state()
         if "start_time" not in st:
             st.update(start_time=None, initial_capital=cfg.initial_capital, last_bar=None, peak_equity=None,
@@ -104,6 +108,10 @@ class Engine:
 
     # ---------------------------------------------------------------- ciclo principale
     def tick(self, now: pd.Timestamp | None = None):
+        with self._lock:
+            self._tick(now)
+
+    def _tick(self, now: pd.Timestamp | None = None):
         now = now or pd.Timestamp.now(tz="UTC")
         st = self.state()
         try:
@@ -236,6 +244,10 @@ class Engine:
         self.save_state(st)
 
     def emergency_stop(self, reason: str, now: pd.Timestamp | None = None, sell_all: bool = True):
+        with self._lock:
+            return self._emergency_stop(reason, now, sell_all)
+
+    def _emergency_stop(self, reason: str, now: pd.Timestamp | None = None, sell_all: bool = True):
         st = self.state()
         fills = []
         if sell_all:
@@ -255,6 +267,10 @@ class Engine:
         return fills
 
     def pause(self, on: bool):
+        with self._lock:
+            self._pause(on)
+
+    def _pause(self, on: bool):
         st = self.state()
         st["paused"] = on
         if not on:

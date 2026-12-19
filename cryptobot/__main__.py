@@ -65,9 +65,17 @@ def _live_guard(cfg, store):
 def cmd_run(cfg, args):
     if not cfg.telegram_token:
         sys.exit("Manca TELEGRAM_TOKEN nel file .env (vedi GUIDA.md, passo 'Crea il bot Telegram').")
+    from telegram.error import InvalidToken
     from .telegram_bot import TelegramUI
     engine = build(cfg)
-    TelegramUI(cfg, engine).run()
+    try:
+        TelegramUI(cfg, engine).run()
+    except InvalidToken:
+        logging.getLogger("cryptobot").error(
+            "Telegram ha RIFIUTATO il token. Controlla TELEGRAM_TOKEN nel file .env "
+            "(copialo di nuovo da @BotFather) e riavvia con: sudo systemctl restart cryptobot")
+        time.sleep(300)   # evita riavvii a raffica
+        sys.exit(2)
 
 
 def _strip_html(t: str) -> str:
