@@ -1,0 +1,5 @@
+# Solo per i test storici e la ricerca (non servono sul server)
+-r requirements.txt
+numba>=0.60
+pyarrow>=15
+pytest>=8

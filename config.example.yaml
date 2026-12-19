@@ -1,0 +1,10 @@
+# Copia in "config.yaml" per cambiare le impostazioni di base (facoltativo).
+# Rischio, notifiche, silenzio e report si cambiano più comodamente da Telegram (⚙️ Impostazioni).
+
+initial_capital: 100      # capitale della simulazione
+quote: USDT               # valuta di conto. Con soldi veri in UE: USDC oppure EUR
+risk_level: equilibrato   # prudente | equilibrato | aggressivo
+notify_mode: dettagliata  # normale | dettagliata
+quiet_start: "23:00"
+quiet_end: "07:00"
+report_time: "21:30"

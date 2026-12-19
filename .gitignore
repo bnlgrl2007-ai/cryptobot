@@ -1,0 +1,11 @@
+.env
+*.db
+*.db-wal
+*.db-shm
+*.log
+data/
+research/results/
+__pycache__/
+.venv/
+.pytest_cache/
+config.yaml

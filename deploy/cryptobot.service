@@ -1,0 +1,19 @@
+[Unit]
+Description=Bot di trading cripto con Telegram
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__
+ExecStart=__DIR__/.venv/bin/python -m cryptobot run
+Restart=always
+RestartSec=15
+# protezioni di base
+NoNewPrivileges=true
+PrivateTmp=true
+MemoryMax=900M
+
+[Install]
+WantedBy=multi-user.target

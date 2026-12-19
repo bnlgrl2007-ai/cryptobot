@@ -1,0 +1,8 @@
+# Necessari per far funzionare il bot (server)
+pandas>=2.2
+numpy>=1.26
+ccxt>=4.4
+python-telegram-bot[job-queue]>=21.0,<23
+matplotlib>=3.8
+pyyaml>=6.0
+requests>=2.31
