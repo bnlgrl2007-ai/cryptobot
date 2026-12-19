@@ -24,10 +24,8 @@ Se il token finisce in mani sbagliate: su BotFather scrivi `/revoke`, scegli il 
 
 ## Passo 2 — Il codice su GitHub (lo facciamo insieme in chat)
 
-1. Crea un account gratuito su **github.com** (Sign up).
-2. Dimmelo in chat: ti proporrò di creare il repository (la "cartella online" del bot) e ci caricherò il codice.
-
-Alla fine avrai un indirizzo come `https://github.com/TUONOME/cryptobot`.
+✅ Fatto: il codice è su `https://github.com/bnlgrl2007-ai/cryptobot` (pubblico: non contiene segreti,
+token e chiavi stanno solo sul server).
 
 ## Passo 3 — Crea il server gratuito su Oracle Cloud (20-30 minuti)
 
@@ -72,9 +70,9 @@ icacls $HOME\Documents\cryptobot.key /remove "Authenticated Users" "BUILTIN\User
 
 ## Passo 4 — Installa il bot (un comando, 5-10 minuti)
 
-Nel server (la finestra di PowerShell collegata) incolla questo comando, con l'indirizzo del tuo repository:
+Nel server (la finestra di PowerShell collegata) incolla questo comando:
 ```
-git clone https://github.com/TUONOME/cryptobot.git ~/cryptobot && bash ~/cryptobot/deploy/install.sh
+git clone https://github.com/bnlgrl2007-ai/cryptobot.git ~/cryptobot && bash ~/cryptobot/deploy/install.sh
 ```
 Lo script fa tutto da solo:
 - aggiorna il server;
