@@ -62,15 +62,20 @@ creata prima, con la procedura guidata.
 ### 3.4 Se dice "Out of capacity"
 Vuol dire che a Milano le macchine gratuite sono finite in quel momento: non è un errore tuo e non si
 paga niente. I posti si liberano a ondate.
-1. Nel **Review**, invece di *Create*, premi **Save as stack** → nome `cryptobot-a1` → **Create**.
+1. Nel **Review**, invece di *Create*, premi **Save as stack** → nome `cryptobot-a1` → **Create**
+   (non serve premere *Apply*: lo stack conserva solo le tue scelte, compresa la chiave SSH).
 2. Apri la **Cloud Shell** (icona *Developer tools* in alto a destra → *Cloud Shell*) e incolla:
    ```bash
-   STACK=$(oci resource-manager stack list -c "$OCI_TENANCY" --display-name cryptobot-a1 --query 'data[0].id' --raw-output); echo "Stack: $STACK"; for i in $(seq 1 35); do echo "Tentativo $i - $(date +%H:%M)"; STATO=$(oci resource-manager job create-apply-job --stack-id "$STACK" --execution-plan-strategy AUTO_APPROVED --wait-for-state SUCCEEDED --wait-for-state FAILED --query 'data."lifecycle-state"' --raw-output 2>/dev/null); echo "  risultato: $STATO"; if [ "$STATO" = "SUCCEEDED" ]; then echo "SERVER CREATO!"; break; fi; sleep 60; done
+   curl -fsSL https://raw.githubusercontent.com/bnlgrl2007-ai/cryptobot/main/deploy/oracle-crea-server.sh -o crea.sh && bash crea.sh
    ```
-   Riprova da solo ogni 2 minuti circa, per un'ora (poi Oracle chiude la Cloud Shell per inattività:
-   basta rilanciarlo). Quando compare **SERVER CREATO!** il server è nella lista *Instances*.
-3. A mano, anche dal telefono: https://cloud.oracle.com/resourcemanager/stacks?region=eu-milan-1 →
-   `cryptobot-a1` → **Apply** → **Apply**.
+   Lo script prende dallo stack chiave, immagine e rete, poi chiede il server **direttamente** ogni
+   minuto finché Oracle non ha posto. Ogni riga dice com'è andata: *posto esaurito* è normale; se Oracle
+   chiede di rallentare aspetta 5 minuti da solo; con un errore sconosciuto si ferma e lo mostra.
+   Non crea mai un secondo server. Se la Cloud Shell si chiude per inattività, riaprila e scrivi
+   `bash crea.sh`. Alla fine compare **SERVER PRONTO!** con l'indirizzo IP.
+
+   ⚠️ Non usare il pulsante *Apply* dello stack in un ciclo automatico: Oracle accetta pochissimi
+   tentativi su quella strada e risponde *TooManyRequests*.
 
 Non premere "Upgrade" per avere più posti: non è garantito che serva e il conto diventerebbe a pagamento.
 
