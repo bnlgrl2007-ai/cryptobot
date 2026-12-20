@@ -8,6 +8,9 @@
 # Prende chiave SSH, immagine (Ubuntu 24.04) e rete dallo stack "cryptobot-a1"
 # salvato dalla pagina di creazione del server; se manca, le cerca da solo.
 # Non crea mai un secondo server: se ce n'è già uno, mostra il suo indirizzo IP.
+#
+# Su GitHub Actions (.github/workflows/crea-server.yml) gira a turni di DURATA secondi,
+# non scrive l'indirizzo IP (i log del repository sono pubblici) e segnala "creato=si".
 set -u
 
 NOME="cryptobot"
@@ -19,6 +22,8 @@ SUBNET_NOME="public subnet-cryptobot-vcn"
 ATTESA="${ATTESA:-60}"                 # secondi tra un tentativo e l'altro
 ATTESA_LENTA="${ATTESA_LENTA:-300}"    # se Oracle chiede di rallentare
 ATTESA_ERRORE="${ATTESA_ERRORE:-120}"  # dopo un errore temporaneo
+DURATA="${DURATA:-0}"                  # 0 = continua finché non riesce
+GITHUB="${GITHUB_ACTIONS:-}"
 
 C="${OCI_TENANCY:-}"
 if [ -z "$C" ]; then
@@ -45,6 +50,11 @@ for s in dati:
 }
 
 mostra_ip() {
+  if [ -n "$GITHUB" ]; then
+    [ -n "${GITHUB_OUTPUT:-}" ] && echo "creato=si" >> "$GITHUB_OUTPUT"
+    echo "SERVER PRONTO! L'indirizzo IP è nella console Oracle: Compute -> Instances -> $NOME."
+    return
+  fi
   echo "Aspetto che il server si accenda (1-3 minuti)..."
   oci compute instance get --instance-id "$1" --wait-for-state RUNNING \
     --max-wait-seconds 600 >/dev/null 2>&1
@@ -134,7 +144,12 @@ fi
 echo
 echo "== Tentativi (lascia aperta questa finestra; per fermare: Ctrl + C) =="
 i=0
+INIZIO=$(date +%s)
 while true; do
+  if [ "$DURATA" -gt 0 ] && [ $(( $(date +%s) - INIZIO )) -ge "$DURATA" ]; then
+    echo "Nessun posto libero in questo turno: si riprova al prossimo."
+    exit 0
+  fi
   i=$((i + 1))
   ORA=$(date +%H:%M)
   ID=$(oci --no-retry compute instance launch \

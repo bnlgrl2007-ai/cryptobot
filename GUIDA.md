@@ -77,6 +77,39 @@ paga niente. I posti si liberano a ondate.
    ⚠️ Non usare il pulsante *Apply* dello stack in un ciclo automatico: Oracle accetta pochissimi
    tentativi su quella strada e risponde *TooManyRequests*.
 
+### 3.4-bis Tentativi anche a PC spento (con GitHub)
+Se il posto non arriva in giornata, i tentativi li fa GitHub ogni 15 minuti, giorno e notte, gratis.
+Per farlo GitHub ha bisogno di una **chiave API** di Oracle. 🔒 È un'altra password: va solo nei
+"secrets" di GitHub, mai in chat, nemmeno a Claude.
+
+**A. Crea la chiave su Oracle (dal PC)**
+1. Nella console Oracle, in alto a destra, icona del profilo → **My profile** (o *User settings*).
+2. Sezione **Tokens and keys** (o *API keys*) → **Add API key**.
+3. Scegli **Generate API key pair** → **Download private key** (scarica un file `...private.pem`) →
+   **Add**.
+4. Compare il riquadro **Configuration file preview**: premi **Copy**.
+
+**B. Mettila nei secrets di GitHub**
+1. Apri `https://github.com/bnlgrl2007-ai/cryptobot/settings/secrets/actions` →
+   **New repository secret**.
+2. *Name*: `OCI_CONFIG` → *Secret*: incolla (Ctrl+V) il testo copiato al punto A4 → **Add secret**.
+3. Apri il file `...private.pem` (tasto destro → *Apri con* → *Blocco note*), premi Ctrl+A e Ctrl+C.
+4. Di nuovo **New repository secret** → *Name*: `OCI_KEY` → *Secret*: Ctrl+V → **Add secret**.
+
+**C. Accendi i tentativi**
+1. Ferma la Cloud Shell (Ctrl + C): basta un metodo alla volta.
+2. Apri `https://github.com/bnlgrl2007-ai/cryptobot/actions` → a sinistra **Crea server Oracle** →
+   **Run workflow** → **Run workflow**. Poi riparte da solo ogni 15 minuti.
+3. Ogni giro è una riga nella lista: ✅ verde = giro finito (posto esaurito, si riprova), ❌ rossa =
+   errore da guardare con Claude. I log sono pubblici, per questo non mostrano l'indirizzo IP.
+4. Quando un giro scrive **SERVER PRONTO!**, l'automazione si spegne da sola. L'IP lo trovi in
+   Oracle → *Compute* → *Instances* → `cryptobot`.
+
+**D. Dopo: butta via la chiave** (non serve più)
+1. Oracle → *My profile* → *Tokens and keys* → sulla chiave **⋮** → **Delete**.
+2. GitHub → la pagina dei secrets del punto B1 → cancella `OCI_CONFIG` e `OCI_KEY`.
+3. Cancella il file `...private.pem` da *Download*.
+
 Non premere "Upgrade" per avere più posti: non è garantito che serva e il conto diventerebbe a pagamento.
 
 ### 3.5 Entra nel server dal PC (Windows)

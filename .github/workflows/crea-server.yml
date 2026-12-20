@@ -1,0 +1,90 @@
+# Prova a creare il server Oracle gratuito ogni 15 minuti, anche a PC spento.
+# Serve solo finché Oracle non ha posto: appena il server esiste, si spegne da sola.
+#
+# Richiede due "secrets" del repository (Settings -> Secrets and variables -> Actions):
+#   OCI_CONFIG  il testo "Configuration file preview" mostrato da Oracle quando crei la API key
+#   OCI_KEY     il contenuto del file ...private.pem scaricato in quel momento
+# Senza questi due secrets non fa niente.
+name: Crea server Oracle
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # per spegnere questa automazione quando il server è pronto
+
+concurrency:
+  group: crea-server
+  cancel-in-progress: false
+
+jobs:
+  tenta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Controlla i secrets
+        id: pronto
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+        run: |
+          if [ -n "$OCI_CONFIG" ] && [ -n "$OCI_KEY" ]; then
+            echo "ok=si" >> "$GITHUB_OUTPUT"
+          else
+            echo "Mancano i secrets OCI_CONFIG e OCI_KEY: non faccio niente."
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.pronto.outputs.ok == 'si'
+
+      - uses: actions/setup-python@v5
+        if: steps.pronto.outputs.ok == 'si'
+        with:
+          python-version: "3.12"
+
+      - name: Installa Oracle CLI
+        if: steps.pronto.outputs.ok == 'si'
+        run: pip install --quiet --disable-pip-version-check oci-cli
+
+      - name: Configura l'accesso a Oracle
+        if: steps.pronto.outputs.ok == 'si'
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+        run: |
+          mkdir -p ~/.oci
+          printf '%s\n' "$OCI_CONFIG" | tr -d '\r' | sed 's/[[:space:]]*#.*$//' \
+            | grep -E '^(user|fingerprint|tenancy|region)=' > ~/.oci/campi
+          for campo in user fingerprint tenancy region; do
+            valore=$(grep "^$campo=" ~/.oci/campi | head -1 | cut -d= -f2- | tr -d '[:space:]')
+            if [ -z "$valore" ]; then
+              echo "Nel secret OCI_CONFIG manca la riga '$campo=': ricopia tutto il riquadro di Oracle."
+              exit 1
+            fi
+            [ "$campo" = region ] || echo "::add-mask::$valore"
+          done
+          { echo "[DEFAULT]"; cat ~/.oci/campi; echo "key_file=$HOME/.oci/chiave.pem"; } > ~/.oci/config
+          printf '%s\n' "$OCI_KEY" | tr -d '\r' > ~/.oci/chiave.pem
+          chmod 600 ~/.oci/config ~/.oci/chiave.pem ~/.oci/campi
+          echo "OCI_TENANCY=$(grep '^tenancy=' ~/.oci/campi | cut -d= -f2- | tr -d '[:space:]')" >> "$GITHUB_ENV"
+          echo "OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING=True" >> "$GITHUB_ENV"
+
+      - name: Tentativi per 14 minuti
+        id: crea
+        if: steps.pronto.outputs.ok == 'si'
+        env:
+          DURATA: "840"
+        run: bash deploy/oracle-crea-server.sh
+
+      - name: Server pronto, spengo l'automazione
+        if: steps.crea.outputs.creato == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable crea-server.yml --repo "$GITHUB_REPOSITORY"
+
+      - name: Cancella le chiavi dal computer di GitHub
+        if: always()
+        run: rm -rf ~/.oci
