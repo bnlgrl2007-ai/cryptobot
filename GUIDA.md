@@ -41,8 +41,12 @@ token e chiavi stanno solo sul server).
 2. **Name:** `cryptobot`.
 3. **Image:** premi *Change image* → **Ubuntu** → **Canonical Ubuntu 24.04**.
 4. **Shape:** premi *Change shape*:
-   - prima scelta: **Ampere → VM.Standard.A1.Flex** con 1 OCPU e 6 GB di memoria (gratis);
+   - prima scelta: **Ampere → VM.Standard.A1.Flex** con **1 OCPU e 2 GB** di memoria (gratis).
+     Non mettere più memoria: Oracle può spegnere i server gratuiti che usano meno del 20% della memoria
+     e del processore per 7 giorni. Con 2 GB il bot (circa 0,6 GB con il sistema) resta sopra la soglia;
    - se dice *"Out of capacity"*: **Specialty and previous generation → VM.Standard.E2.1.Micro** (gratis anche questa).
+     ⚠️ Su questa macchina la regola dei 7 giorni guarda solo il processore, che il bot usa poco:
+     Oracle potrebbe spegnerla. Se ricevi un'email di Oracle su un'istanza "idle", scrivimi.
 5. **Add SSH keys:** scegli **Generate a key pair for me** e premi **Save private key**.
    Salva il file (es. `cryptobot.key`) nella cartella **Documenti**. ⚠️ Senza questo file non potrai entrare
    nel server.
