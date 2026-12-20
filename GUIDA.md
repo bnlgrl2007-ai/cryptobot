@@ -36,41 +36,59 @@ token e chiavi stanno solo sul server).
 3. Inserisci la carta per la verifica. Può comparire un addebito temporaneo di prova, che viene annullato.
 4. Attendi l'email di conferma, che può arrivare anche dopo qualche minuto.
 
-### 3.2 Crea il server
-1. Entra nella console di Oracle Cloud: menu ☰ → **Compute** → **Instances** → **Create instance**.
+### 3.2 Crea la rete (una volta sola)
+La pagina di creazione del server non riesce a dare l'indirizzo pubblico a una rete nuova: la rete va
+creata prima, con la procedura guidata.
+1. Nella barra di ricerca della console scrivi **VCN Wizard** → **Create VCN with Internet Connectivity**.
+2. **VCN name:** `cryptobot-vcn`. Il resto lascialo com'è → **Next** → **Create**.
+3. Aspetta che tutte le righe dicano **Done**.
+
+### 3.3 Crea il server
+1. Apri https://cloud.oracle.com/compute/instances/create?region=eu-milan-1
 2. **Name:** `cryptobot`.
-3. **Image:** premi *Change image* → **Ubuntu** → **Canonical Ubuntu 24.04**.
-4. **Shape:** premi *Change shape*:
-   - prima scelta: **Ampere → VM.Standard.A1.Flex** con **1 OCPU e 2 GB** di memoria (gratis).
-     Non mettere più memoria: Oracle può spegnere i server gratuiti che usano meno del 20% della memoria
-     e del processore per 7 giorni. Con 2 GB il bot (circa 0,6 GB con il sistema) resta sopra la soglia;
-   - se dice *"Out of capacity"*: **Specialty and previous generation → VM.Standard.E2.1.Micro** (gratis anche questa).
-     ⚠️ Su questa macchina la regola dei 7 giorni guarda solo il processore, che il bot usa poco:
-     Oracle potrebbe spegnerla. Se ricevi un'email di Oracle su un'istanza "idle", scrivimi.
-5. **Add SSH keys:** scegli **Generate a key pair for me** e premi **Save private key**.
-   Salva il file (es. `cryptobot.key`) nella cartella **Documenti**. ⚠️ Senza questo file non potrai entrare
-   nel server.
-6. Premi **Create**. Dopo 1-2 minuti lo stato diventa **Running** (verde).
-7. Copia il **Public IP address** (es. `132.145.xx.xx`).
+3. **Image and shape:**
+   - **Change image** → **Ubuntu** → **Canonical Ubuntu 24.04** (non "Minimal");
+   - **Change shape** → **Ampere** → **VM.Standard.A1.Flex**; apri la freccia ▸ e metti **1 OCPU** e
+     **2 GB** di memoria. Non di più: Oracle può spegnere i server gratuiti che per 7 giorni usano meno del
+     20% di processore, rete e memoria. Con 2 GB il bot (circa 0,6 GB con il sistema) resta sopra la soglia.
+4. **Security:** lascia tutto spento.
+5. **Networking:** *Select existing virtual cloud network* → `cryptobot-vcn`; *Select existing subnet* →
+   **public subnet-cryptobot-vcn** (non la "private"); attiva **Automatically assign public IPv4 address**.
+6. **Add SSH keys:** *Generate a key pair for me* → premi **Download private key** e **Download public key**.
+   ⚠️ Senza la chiave privata non potrai entrare nel server: non perderla.
+7. **Storage:** non toccare niente. **Review** → controlla 1 OCPU e 2 GB → **Create**.
+8. Dopo 1-2 minuti lo stato diventa **Running** (verde). Copia il **Public IP address**.
 
-### 3.3 Entra nel server dal PC (Windows)
+### 3.4 Se dice "Out of capacity"
+Vuol dire che a Milano le macchine gratuite sono finite in quel momento: non è un errore tuo e non si
+paga niente. I posti si liberano a ondate.
+1. Nel **Review**, invece di *Create*, premi **Save as stack** → nome `cryptobot-a1` → **Create**.
+2. Apri la **Cloud Shell** (icona *Developer tools* in alto a destra → *Cloud Shell*) e incolla:
+   ```bash
+   STACK=$(oci resource-manager stack list -c "$OCI_TENANCY" --display-name cryptobot-a1 --query 'data[0].id' --raw-output); echo "Stack: $STACK"; for i in $(seq 1 35); do echo "Tentativo $i - $(date +%H:%M)"; STATO=$(oci resource-manager job create-apply-job --stack-id "$STACK" --execution-plan-strategy AUTO_APPROVED --wait-for-state SUCCEEDED --wait-for-state FAILED --query 'data."lifecycle-state"' --raw-output 2>/dev/null); echo "  risultato: $STATO"; if [ "$STATO" = "SUCCEEDED" ]; then echo "SERVER CREATO!"; break; fi; sleep 60; done
+   ```
+   Riprova da solo ogni 2 minuti circa, per un'ora (poi Oracle chiude la Cloud Shell per inattività:
+   basta rilanciarlo). Quando compare **SERVER CREATO!** il server è nella lista *Instances*.
+3. A mano, anche dal telefono: https://cloud.oracle.com/resourcemanager/stacks?region=eu-milan-1 →
+   `cryptobot-a1` → **Apply** → **Apply**.
+
+Non premere "Upgrade" per avere più posti: non è garantito che serva e il conto diventerebbe a pagamento.
+
+### 3.5 Entra nel server dal PC (Windows)
 1. Premi il tasto Windows, scrivi **PowerShell** e aprilo.
-2. Scrivi (sostituendo l'IP con il tuo) e premi Invio:
+2. Questi comandi copiano la chiave scaricata più recente in un posto sicuro (`.ssh` nella tua cartella
+   utente) e la proteggono. Incollali e premi Invio:
+   ```powershell
+   New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
+   Get-ChildItem "$HOME\Downloads\ssh-key-*.key" | Sort-Object LastWriteTime | Select-Object -Last 1 | Copy-Item -Destination "$HOME\.ssh\cryptobot.key"
+   icacls "$HOME\.ssh\cryptobot.key" /inheritance:r /grant:r "$($env:USERNAME):(R)"
    ```
-   ssh -i $HOME\Documents\cryptobot.key ubuntu@132.145.xx.xx
+3. Entra nel server (sostituisci l'IP con il tuo):
+   ```powershell
+   ssh -i "$HOME\.ssh\cryptobot.key" ubuntu@132.145.xx.xx
    ```
-3. Alla domanda `Are you sure you want to continue connecting` scrivi `yes`.
-4. Sei dentro quando vedi una riga che finisce con `ubuntu@cryptobot:~$`.
-
-Se compare *"UNPROTECTED PRIVATE KEY FILE"* incolla questi tre comandi in PowerShell e riprova:
-```
-icacls $HOME\Documents\cryptobot.key /inheritance:r
-icacls $HOME\Documents\cryptobot.key /grant:r "$($env:USERNAME):(R)"
-icacls $HOME\Documents\cryptobot.key /remove "Authenticated Users" "BUILTIN\Users" "Everyone"
-```
-
-> 📱 Senza PC puoi usare la **Cloud Shell** di Oracle dal browser del telefono (icona `>_` in alto nella console).
-> In quel caso chiedimi i passaggi.
+4. Alla domanda `Are you sure you want to continue connecting` scrivi `yes`.
+5. Sei dentro quando vedi una riga che finisce con `ubuntu@cryptobot:~$`.
 
 ## Passo 4 — Installa il bot (un comando, 5-10 minuti)
 
@@ -124,7 +142,7 @@ Di notte (23-7) i messaggi normali aspettano il mattino; gli allarmi arrivano se
 
 ## Passo 6 — Manutenzione (raramente)
 
-Collegati al server come al passo 3.3, poi:
+Collegati al server come al passo 3.5, poi:
 
 | Cosa vuoi fare | Comando |
 |---|---|
