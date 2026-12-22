@@ -60,6 +60,7 @@ class ExchangeMarket:
             opts["hostname"] = cfg.exchange_hostname
         self.ex = klass(opts)
         self._candles: dict[str, pd.DataFrame] = {}
+        self._failed: set[str] = set()      # cripto non scaricate nell'ultimo aggiornamento (errore di rete)
         self.markets = None
         self.symbols: dict[str, str] = {}   # base -> simbolo exchange, es. BTC -> BTC/USDT
 
@@ -96,13 +97,15 @@ class ExchangeMarket:
         last = last_closed_bar(now)
         until_ms = int((last + BAR).timestamp() * 1000)
         start_ms = int((last - pd.Timedelta(days=self.cfg.history_days)).timestamp() * 1000)
+        self._failed = set()
         for base, sym in self.symbols.items():
             df = self._candles.get(base)
             since = start_ms if df is None or df.empty else int(df.index[-1].timestamp() * 1000)
             try:
                 rows = self._fetch_since(sym, since, until_ms)
             except Exception as e:
-                log.error("candele %s non aggiornate: %s", sym, e)
+                log.warning("candele %s non aggiornate: %s", sym, e)
+                self._failed.add(base)
                 continue
             if rows:
                 new = pd.DataFrame(rows, columns=["t", "open", "high", "low", "close", "volume"])
@@ -114,6 +117,21 @@ class ExchangeMarket:
                 df = df[df.index >= last - pd.Timedelta(days=self.cfg.history_days)]
                 self._candles[base] = df
         return last
+
+    def missing(self, bar: pd.Timestamp) -> set:
+        """Cripto senza la candela `bar` per un problema temporaneo (rete, o exchange in ritardo).
+
+        Una cripto ferma da oltre 2 giorni non è "in ritardo": è stata tolta dal mercato.
+        """
+        out = set(self._failed)
+        for b, d in self._candles.items():
+            if len(d) and bar - pd.Timedelta(days=2) <= d.index[-1] < bar:
+                out.add(b)
+        return out
+
+    def last_close(self, base: str) -> float | None:
+        d = self._candles.get(base)
+        return float(d["close"].iloc[-1]) if d is not None and len(d) else None
 
     def matrices(self):
         """closes, dvol (4h) e chiusure giornaliere di BTC, nel formato atteso dalla strategia."""
@@ -187,6 +205,13 @@ class HistoricalMarket:
 
     def latest_bar(self):
         return self.now_bar
+
+    def missing(self, bar):
+        return set()
+
+    def last_close(self, base):
+        s = self.closes[base].loc[:self.now_bar].dropna() if base in self.closes else []
+        return float(s.iloc[-1]) if len(s) else None
 
     def quotes(self, bases=None):
         """Prezzo di esecuzione = apertura della candela successiva a quella appena chiusa."""

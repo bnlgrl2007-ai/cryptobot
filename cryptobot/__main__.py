@@ -5,6 +5,7 @@
   python -m cryptobot check      controlla configurazione, connessione all'exchange e a Telegram
   python -m cryptobot status     mostra la situazione attuale
   python -m cryptobot pair       mostra il codice per collegare il bot al tuo Telegram
+  python -m cryptobot live       controlla la prova e abilita i soldi veri (chiede conferma)
   python -m cryptobot reset      azzera la simulazione (chiede conferma)
 """
 from __future__ import annotations
@@ -43,23 +44,38 @@ def build(cfg):
     store = Store(cfg.db_path)
     market = ExchangeMarket(cfg).connect()
     if cfg.mode == "live":
-        _live_guard(cfg, store)
-        broker = LiveBroker(cfg, store, market)
+        if cfg.mode_name == "live" and not store.get("live_confirmed"):
+            logging.getLogger("cryptobot").error(
+                "SOLDI VERI non abilitati: il bot non parte. Abilitali con  .venv/bin/python -m cryptobot live  "
+                "oppure torna in simulazione con BOT_MODE=paper nel file .env")
+            time.sleep(300)   # evita riavvii a raffica
+            sys.exit(2)
+        broker = LiveBroker(cfg, store, market)      # prima il collegamento: se fallisce non si azzera nulla
+        store.begin_mode(cfg.mode_name)
     else:
+        store.begin_mode("paper")
         broker = PaperBroker(store, cfg.fee, cfg.slippage, cfg.initial_capital, market=market)
-    store.set("mode", cfg.mode)
     return Engine(cfg, store, market, broker)
 
 
-def _live_guard(cfg, store):
-    """Protezione: niente soldi veri se il bot non ha superato la prova, salvo conferma esplicita."""
-    if store.get("live_confirmed"):
-        return
-    print("\n⚠️  MODALITÀ SOLDI VERI richiesta.")
+def cmd_live(cfg, args):
+    """Protezione: niente soldi veri finché il bot non ha superato la prova. Da lanciare a mano una volta."""
+    from types import SimpleNamespace
+    from . import explain
+    from .engine import Engine
+    from .store import Store
+    store = Store(cfg.db_path)
+    if not store.get("ready_passed"):
+        rd = Engine(cfg, store, None, SimpleNamespace(mode=store.get("mode") or "paper")).readiness()
+        print(_strip_html(explain.readiness_card(rd)))
+        if not rd["ready"]:
+            sys.exit("\n⛔ La prova non è ancora superata: niente soldi veri. Il bot continua in simulazione.")
+    print("\n⚠️  Stai per abilitare i SOLDI VERI: puoi perdere tutto quello che depositi.")
     print("Per confermare scrivi esattamente: HO CAPITO I RISCHI")
     if input("> ").strip().upper() != "HO CAPITO I RISCHI":
-        sys.exit("Annullato: il bot resta in simulazione. Imposta BOT_MODE=paper nel file .env.")
+        sys.exit("Annullato: non è cambiato niente.")
     store.set("live_confirmed", True)
+    print("✅ Abilitato. Ora imposta BOT_MODE=live nel file .env e riavvia: sudo systemctl restart cryptobot")
 
 
 def cmd_run(cfg, args):
@@ -163,7 +179,7 @@ def cmd_reset(cfg, args):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="cryptobot")
-    ap.add_argument("command", choices=["run", "console", "check", "status", "pair", "reset"])
+    ap.add_argument("command", choices=["run", "console", "check", "status", "pair", "live", "reset"])
     ap.add_argument("--config", default=None)
     ap.add_argument("--env", default=None)
     ap.add_argument("--once", action="store_true", help="(console) un solo ciclo")
@@ -172,7 +188,7 @@ def main(argv=None):
     cfg = config_mod.load(a.config, a.env)
     setup_logging(cfg, a.verbose)
     {"run": cmd_run, "console": cmd_console, "check": cmd_check, "status": cmd_status,
-     "pair": cmd_pair, "reset": cmd_reset}[a.command](cfg, a)
+     "pair": cmd_pair, "live": cmd_live, "reset": cmd_reset}[a.command](cfg, a)
 
 
 if __name__ == "__main__":

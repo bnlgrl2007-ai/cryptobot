@@ -65,23 +65,26 @@ class Store:
                             "VALUES(?,?,?,?,?,?,?,?,?,?)",
                             (str(time), symbol, side, qty, price, value, fee, reason, mode, order_id))
 
-    def trades(self, limit: int = 50, since: str | None = None) -> list[dict]:
-        q = "SELECT * FROM trades"
-        args: tuple = ()
+    # Con `mode` si contano solo le operazioni di quella modalità: quelle simulate non devono mai
+    # mescolarsi con quelle vere (statistiche e file per le tasse).
+    def trades(self, limit: int = 50, since: str | None = None, mode: str | None = None) -> list[dict]:
+        q, args = "SELECT * FROM trades WHERE 1=1", []
         if since:
-            q += " WHERE time >= ?"
-            args = (since,)
-        q += " ORDER BY id DESC LIMIT ?"
+            q += " AND time >= ?"; args.append(since)
+        if mode:
+            q += " AND mode = ?"; args.append(mode)
         with self._lock:
-            return [dict(r) for r in self.db.execute(q, args + (limit,))]
+            return [dict(r) for r in self.db.execute(q + " ORDER BY id DESC LIMIT ?", args + [limit])]
 
-    def trade_count(self) -> int:
+    def trade_count(self, mode: str | None = None) -> int:
         with self._lock:
-            return self.db.execute("SELECT COUNT(*) FROM trades").fetchone()[0]
+            return self.db.execute("SELECT COUNT(*) FROM trades WHERE ? IS NULL OR mode = ?",
+                                   (mode, mode)).fetchone()[0]
 
-    def fees_total(self) -> float:
+    def fees_total(self, mode: str | None = None) -> float:
         with self._lock:
-            return self.db.execute("SELECT COALESCE(SUM(fee),0) FROM trades").fetchone()[0]
+            return self.db.execute("SELECT COALESCE(SUM(fee),0) FROM trades WHERE ? IS NULL OR mode = ?",
+                                   (mode, mode)).fetchone()[0]
 
     # ---------------------------------------------------------------- andamento
     def add_equity(self, time, equity, cash, invested, btc=None, eurusd=None):
@@ -138,8 +141,36 @@ class Store:
             row = self.db.execute("SELECT data FROM decisions ORDER BY time DESC LIMIT 1").fetchone()
         return json.loads(row["data"]) if row else None
 
-    def prune(self, keep_days: int = 400):
-        """Tiene il database leggero: i dati di andamento vecchi vengono diradati."""
+    def backup(self, path: str):
+        """Copia completa e coerente del database, anche mentre il bot lavora."""
         with self._lock:
+            dst = sqlite3.connect(path)
+            self.db.backup(dst)
+            dst.close()
+
+    def begin_mode(self, mode: str):
+        """Cambio di modalità (simulazione, demo, soldi veri): si riparte da zero.
+
+        Il massimo raggiunto con i soldi finti non deve valere per quelli veri: farebbe scattare
+        subito il freno di emergenza. Il periodo precedente resta in una copia d'archivio.
+        """
+        prev = self.get("mode")
+        if prev and prev != mode:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+            self.backup(str(Path(self.path).parent / f"archivio-{prev}-{stamp}.db"))
+            with self._lock:
+                self.db.execute("DELETE FROM equity")
+                self.db.execute("DELETE FROM decisions")
+                self.db.execute("DELETE FROM kv WHERE key IN ('state', 'portfolio')")
+            if mode == "paper":
+                self.set("live_confirmed", False)
+            self.event("info", "mode", f"cambio modalità: {prev} -> {mode}")
+        self.set("mode", mode)
+
+    def prune(self, keep_days: int = 400):
+        """Tiene il database leggero: oltre i 60 giorni resta un valore del portafoglio all'ora."""
+        with self._lock:
+            self.db.execute("DELETE FROM equity WHERE time < datetime('now', '-60 days') "
+                            "AND CAST(substr(time, 15, 2) AS INTEGER) >= 5")
             self.db.execute("DELETE FROM outbox WHERE sent!=0 AND created < datetime('now', '-30 days')")
             self.db.execute("DELETE FROM decisions WHERE time < datetime('now', ?)", (f"-{keep_days} days",))

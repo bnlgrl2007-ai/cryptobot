@@ -1,12 +1,10 @@
 import pandas as pd
 
-import cryptobot.engine as E
 from cryptobot import explain
 from cryptobot.broker import PaperBroker
 from cryptobot.engine import Engine
 from cryptobot.market import BAR, HistoricalMarket
 from cryptobot.store import Store
-from tests.conftest import make_market_data
 
 
 def run_engine(cfg, data, start_bar=900, n=300, store=None):

@@ -61,8 +61,9 @@ e ordini minimi. Partenza con 100 $ a luglio 2022, arrivo a dicembre 2026:
 | 🚀 Aggressivo | 322 $ | +30% | -45% | -18% |
 | Equilibrato con costi alti | 230 $ | +21% | -42% | -15% |
 
-Anno per anno (Equilibrato, calcolo vettoriale): 2022 -31% (Bitcoin -64%), 2023 +112%, 2024 +22%,
-2025 +13%, 2026 +26% (Bitcoin -48%).
+Anno per anno (Equilibrato, stesso replay): 2022 da luglio -21% (Bitcoin -14%), 2023 +101% (+153%),
+2024 +25% (+124%), 2025 +12% (-7%), 2026 +27% (-48%). Negli anni di forte rialzo Bitcoin ha reso di più:
+il bot guadagna terreno quando il mercato scende.
 
 ## 4. Limiti, detti chiaramente
 
