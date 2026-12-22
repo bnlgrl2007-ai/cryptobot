@@ -9,7 +9,6 @@ import math
 
 import pandas as pd
 
-from .strategy import RISK_LEVELS
 
 RISK_TEXT = {
     "prudente": ("🛡️", "Prudente", "investe meno quando il mercato è agitato. Guadagni più bassi, cadute più leggere."),
@@ -140,7 +139,7 @@ def trade_reason(fill, dec) -> str:
 def trades_message(fills, dec, val, cfg, eur) -> str:
     buys = [f for f in fills if f.side == "buy"]
     sells = [f for f in fills if f.side == "sell"]
-    lines = ["🔔 <b>Operazioni eseguite</b>" + (" <i>(simulazione)</i>" if cfg.mode == "paper" else "")]
+    lines = ["🔔 <b>Operazioni eseguite</b>" + (" <i>(simulazione)</i>" if cfg.mode_name != "live" else "")]
     for f in sells:
         lines.append(f"🔴 <b>Venduto {esc(f.base)}</b>: {money(f.value, cfg)} a {num(f.price)}\n"
                      f"     <i>Perché: {esc(trade_reason(f, dec))}</i>")
@@ -207,10 +206,19 @@ def big_daily_loss(chg) -> str:
             "nessuna azione richiesta.")
 
 
-def emergency_message(reason, fills) -> str:
-    sold = ", ".join(f"{f.base}" for f in fills) or "nessuna posizione aperta"
-    return (f"🛑 <b>STOP: {esc(reason)}</b>\nVenduto: {esc(sold)}.\n"
+def emergency_message(reason, fills, left=()) -> str:
+    sold = ", ".join(f"{f.base}" for f in fills) or ("ancora niente" if left else "nessuna posizione aperta")
+    text = (f"🛑 <b>STOP: {esc(reason)}</b>\nVenduto: {esc(sold)}.\n"
             "Il bot è in pausa e non farà nuove operazioni finché non scrivi /riprendi.")
+    if left:
+        text += (f"\n\n⚠️ <b>Non ancora venduto:</b> {esc(', '.join(left))}. L'exchange non ha risposto: "
+                 "riprovo da solo ogni 30 secondi e ti avviso appena ho finito.")
+    return text
+
+
+def liquidation_done(fills) -> str:
+    sold = ", ".join(f.base for f in fills)
+    return "✅ <b>Vendita di emergenza completata.</b>" + (f"\nVenduto: {esc(sold)}." if sold else "")
 
 
 def error_alert(e) -> str:
@@ -220,10 +228,14 @@ def error_alert(e) -> str:
 
 
 # ------------------------------------------------------------------ report
-def welcome(cfg, s) -> str:
+def mode_label(cfg) -> str:
+    return {"paper": "SIMULAZIONE (soldi finti)", "demo": "CONTO DEMO OKX (soldi finti)"}.get(cfg.mode_name, "SOLDI VERI")
+
+
+def welcome(cfg, s, capital=None) -> str:
     icon, name, _ = RISK_TEXT[s["risk_level"]]
-    return (f"🚀 <b>Bot avviato!</b>\nModalità: <b>{'SIMULAZIONE (soldi finti)' if cfg.mode == 'paper' else 'SOLDI VERI'}</b>\n"
-            f"Capitale iniziale: {money(cfg.initial_capital, cfg)}\nLivello di rischio: {icon} {name}\n\n"
+    return (f"🚀 <b>Bot avviato!</b>\nModalità: <b>{mode_label(cfg)}</b>\n"
+            f"Capitale iniziale: {money(cfg.initial_capital if capital is None else capital, cfg)}\nLivello di rischio: {icon} {name}\n\n"
             "Il bot analizza il mercato ogni 4 ore e ribilancia una delle 6 'fette' del capitale. "
             "Ti spiegherò ogni operazione. Scrivi /menu per iniziare.")
 
@@ -247,7 +259,7 @@ def daily_report(engine, now) -> str:
     cfg = engine.cfg
     day_eq = st.get("day_equity") or s["equity"]
     since = (now - pd.Timedelta(days=1)).isoformat()
-    tr = engine.store.trades(limit=100, since=since)
+    tr = engine.store.trades(limit=100, since=since, mode=engine.broker.mode)
     val = engine.valuation()
     lines = [f"🌙 <b>Riepilogo del {now.tz_convert(cfg.tz).strftime('%d/%m/%Y')}</b>",
              f"Oggi: <b>{pct(s['equity'] / day_eq - 1 if day_eq else 0)}</b>"]
@@ -267,7 +279,8 @@ def daily_report(engine, now) -> str:
 
 def weekly_report(engine, now) -> str:
     lines = ["📅 <b>Riepilogo settimanale</b>"] + _stats_block(engine, now)
-    tr = engine.store.trades(limit=1000, since=(now - pd.Timedelta(days=7)).isoformat())
+    tr = engine.store.trades(limit=1000, since=(now - pd.Timedelta(days=7)).isoformat(),
+                             mode=engine.broker.mode)
     fees = sum(t["fee"] for t in tr)
     lines.append(f"🔁 Operazioni della settimana: {len(tr)} · commissioni {money(fees, engine.cfg)}")
     lines.append("\nIl grafico mostra il tuo portafoglio confrontato con Bitcoin.")
@@ -315,7 +328,7 @@ def status_card(engine, now) -> str:
     val = engine.valuation()
     eq = val["equity"]
     lines = [f"📊 <b>Situazione</b> — {now.tz_convert(cfg.tz).strftime('%d/%m %H:%M')}",
-             f"Modalità: {'🧪 Simulazione' if cfg.mode == 'paper' else '💶 Soldi veri'} · Rischio: {icon} {name}",
+             f"Modalità: {'💶 Soldi veri' if cfg.mode_name == 'live' else '🧪 Simulazione'} · Rischio: {icon} {name}",
              f"Stato: {'⏸ In pausa' if st.get('paused') else '▶️ Attivo'}"
              + (f" ({esc(st.get('stop_reason'))})" if st.get("stop_reason") else "")]
     lines += _stats_block(engine, now)
@@ -346,7 +359,7 @@ def portfolio_card(engine) -> str:
 
 
 def trades_card(engine, n=12) -> str:
-    tr = engine.store.trades(limit=n)
+    tr = engine.store.trades(limit=n, mode=engine.broker.mode)
     if not tr:
         return "🧾 Nessuna operazione ancora. Il bot opera quando il mercato offre occasioni."
     lines = [f"🧾 <b>Ultime {len(tr)} operazioni</b>"]
@@ -355,7 +368,7 @@ def trades_card(engine, n=12) -> str:
         verb = "Comprato" if t["side"] == "buy" else "Venduto"
         lines.append(f"{icon} {local_time(t['time'], engine.cfg)} {verb} <b>{esc(t['symbol'])}</b> "
                      f"{money(t['value'], engine.cfg)}\n     <i>{esc(t['reason'] or '')}</i>")
-    lines.append(f"\nCommissioni totali pagate: {money(engine.store.fees_total(), engine.cfg)}")
+    lines.append(f"\nCommissioni totali pagate: {money(engine.store.fees_total(engine.broker.mode), engine.cfg)}")
     return "\n".join(lines)
 
 

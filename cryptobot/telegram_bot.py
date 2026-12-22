@@ -245,7 +245,7 @@ class TelegramUI:
                                   "<i>Le vendite avvengono subito al prezzo di mercato.</i>", kb)
 
     async def cmd_export(self, update, context):
-        rows = self.store.trades(limit=10**7)
+        rows = self.store.trades(limit=10**7, mode=self.engine.broker.mode)
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")
         w.writerow(["data_utc", "cripto", "operazione", "quantita", "prezzo", "controvalore", "commissione",
@@ -261,10 +261,10 @@ class TelegramUI:
         st = self.engine.state()
         errs = self.store.events(limit=5, level="error")
         lines = ["🔧 <b>Stato tecnico</b>",
-                 f"Exchange: {self.cfg.exchange.upper()} · valuta {self.cfg.quote} · modalità {self.cfg.mode}",
+                 f"Exchange: {self.cfg.exchange.upper()} · valuta {self.cfg.quote} · modalità {self.cfg.mode_name}",
                  f"Avviato: {explain.local_time(st['start_time'], self.cfg) if st.get('start_time') else 'n.d.'}",
                  f"Ultima candela analizzata: {explain.local_time(pd.Timestamp(st['last_bar']) + pd.Timedelta(hours=4), self.cfg) if st.get('last_bar') else 'nessuna'}",
-                 f"Operazioni totali: {self.store.trade_count()}"]
+                 f"Operazioni totali: {self.store.trade_count(self.engine.broker.mode)}"]
         if errs:
             lines.append("\nUltimi errori:")
             lines += [f"• {explain.local_time(e['time'], self.cfg)} {explain.esc(e['message'][:120])}" for e in errs]

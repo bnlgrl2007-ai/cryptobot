@@ -1,8 +1,9 @@
-# Necessari per far funzionare il bot (server)
-pandas>=2.2
-numpy>=1.26
-ccxt>=4.4
-python-telegram-bot[job-queue]>=21.0,<23
-matplotlib>=3.8
-pyyaml>=6.0
-requests>=2.31
+# Necessari per far funzionare il bot (server). Versioni provate con tutti i test su Python 3.12:
+# si accettano solo le correzioni, non le versioni nuove che potrebbero cambiare il comportamento.
+pandas~=3.1.2
+numpy~=2.5.5
+ccxt>=4.5.98,<4.6
+python-telegram-bot[job-queue]~=22.8
+matplotlib~=3.11.2
+pyyaml~=6.0.3
+requests~=2.34

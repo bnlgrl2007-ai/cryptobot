@@ -41,7 +41,7 @@ cryptobot/
   explain.py        tutti i testi in italiano
   charts.py         grafici
 research/           test storici, walk-forward, replay del motore vero
-tests/              27 test automatici (pytest)
+tests/              37 test automatici (pytest)
 deploy/             installazione e aggiornamento sul server
 ```
 

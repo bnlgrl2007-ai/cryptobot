@@ -13,20 +13,19 @@ from __future__ import annotations
 import logging
 import threading
 import traceback
-from dataclasses import replace
 
-import numpy as np
 import pandas as pd
 
 from . import explain
 from .broker import Order
-from .market import BAR
-from .strategy import RISK_LEVELS, StrategyParams, decide
+from .market import BAR, Quote
+from .strategy import StrategyParams, decide
 
 log = logging.getLogger("cryptobot.engine")
 
 DD_WARNINGS = (0.10, 0.20, 0.30)
 BRAKE = {"prudente": 0.35, "equilibrato": 0.45, "aggressivo": 0.55}
+DATA_GRACE = pd.Timedelta(minutes=20)   # quanto aspettare i dati mancanti prima di decidere comunque
 READY_MIN_DAYS = 42
 READY_MIN_TRADES = 10
 
@@ -101,6 +100,13 @@ class Engine:
         cash, pos = self.broker.balances()
         if quotes is None:
             quotes = self.market.quotes(list(pos) + ["BTC"]) if pos else self.market.quotes(["BTC"])
+        for b in pos:
+            # senza un prezzo la posizione varrebbe zero e farebbe scattare il freno: si usa l'ultimo noto
+            if b not in quotes:
+                last = self.market.last_close(b)
+                if last is None:
+                    raise RuntimeError(f"prezzo di {b} non disponibile")
+                quotes[b] = Quote(last, last, last)
         values = {b: q * quotes[b].bid for b, q in pos.items() if b in quotes}
         invested = sum(values.values())
         return {"cash": cash, "positions": pos, "values": values, "invested": invested,
@@ -116,15 +122,25 @@ class Engine:
         st = self.state()
         try:
             if st.get("start_time") is None:
+                if self.broker.mode != "paper":      # con soldi veri il punto di partenza è il saldo reale
+                    st["initial_capital"] = self.valuation()["equity"]
                 st["start_time"] = now.isoformat()
                 self.save_state(st)
-                self.send("report", explain.welcome(self.cfg, self.settings()))
+                self.send("report", explain.welcome(self.cfg, self.settings(), st["initial_capital"]))
+            if st.get("liquidate"):
+                fills, left = self._liquidate(now)
+                if not left:
+                    self.send("alert", explain.liquidation_done(fills))
             last_bar = pd.Timestamp(st["last_bar"]) if st.get("last_bar") else None
             expected = (now - pd.Timedelta(seconds=20)).floor("4h") - BAR
             if last_bar is None or expected > last_bar:
                 bar = self.market.update(now)
                 if bar is not None and (last_bar is None or bar > last_bar):
-                    self.on_new_bar(bar, now)
+                    missing = self.market.missing(bar)
+                    if missing and now - (bar + BAR) < DATA_GRACE:
+                        log.warning("dati in ritardo per %s: riprovo tra poco", ", ".join(sorted(missing)))
+                    else:
+                        self.on_new_bar(bar, now, missing)
             snap_due = st.get("last_snapshot") is None or now - pd.Timestamp(st["last_snapshot"]) >= pd.Timedelta(minutes=5)
             if snap_due:
                 self.snapshot(now)
@@ -145,7 +161,7 @@ class Engine:
                 self.send("alert", explain.error_alert(e))
 
     # ---------------------------------------------------------------- nuova candela
-    def on_new_bar(self, bar: pd.Timestamp, now: pd.Timestamp):
+    def on_new_bar(self, bar: pd.Timestamp, now: pd.Timestamp, missing: set = frozenset()):
         st = self.state()
         p = self.params()
         dec = self.source.decide(bar, p)
@@ -163,7 +179,7 @@ class Engine:
         if st.get("stopped") or st.get("paused"):
             self.send("detail", explain.paused_bar(dec, st))
         else:
-            orders = self.plan(dec, val)
+            orders = self.plan(dec, val, missing)
             if orders:
                 fills = self.broker.execute(orders, val["quotes"])
                 for f in fills:
@@ -177,7 +193,8 @@ class Engine:
         st["last_bar"] = bar.isoformat()
         self.save_state(st)
 
-    def plan(self, dec, val) -> list[Order]:
+    def plan(self, dec, val, missing: set = frozenset()) -> list[Order]:
+        """Ordini per arrivare ai pesi desiderati. Le cripto con dati mancanti non si toccano."""
         eq = val["equity"]
         if eq <= 0:
             return []
@@ -185,7 +202,7 @@ class Engine:
         orders = []
         targets = dec.weights
         for b in sorted(set(targets) | set(val["positions"])):
-            if b not in val["quotes"]:
+            if b not in val["quotes"] or b in missing:
                 continue
             price = val["quotes"][b].mid
             cur_qty = val["positions"].get(b, 0.0)
@@ -248,23 +265,37 @@ class Engine:
             return self._emergency_stop(reason, now, sell_all)
 
     def _emergency_stop(self, reason: str, now: pd.Timestamp | None = None, sell_all: bool = True):
+        # prima ci si ferma, poi si vende: anche se la rete manca il bot non apre più nulla
         st = self.state()
-        fills = []
-        if sell_all:
-            cash, pos = self.broker.balances()
-            if pos:
-                quotes = self.market.quotes(list(pos))
-                orders = [Order(b, "sell", 0.0, qty=q) for b, q in pos.items()]
-                fills = self.broker.execute(orders, quotes)
-                t = (now or pd.Timestamp.now(tz="UTC"))
-                for f in fills:
-                    self.store.add_trade(t, f.base, f.side, f.qty, f.price, f.value, f.fee,
-                                         reason="vendita di emergenza", mode=self.broker.mode, order_id=f.order_id)
-        st["stopped"], st["paused"], st["stop_reason"] = True, True, reason
+        st["stopped"], st["paused"], st["stop_reason"], st["liquidate"] = True, True, reason, sell_all
         self.save_state(st)
         self.store.event("warning", "stop", reason)
-        self.send("alert", explain.emergency_message(reason, fills))
+        fills, left = self._liquidate(now) if sell_all else ([], [])
+        self.send("alert", explain.emergency_message(reason, fills, left))
         return fills
+
+    def _liquidate(self, now: pd.Timestamp | None = None) -> tuple[list, list]:
+        """Vende tutto. Ritorna (vendite fatte, cripto ancora da vendere): il ciclo riprova finché resta qualcosa."""
+        fills, left = [], []
+        try:
+            pos = self.broker.balances()[1]
+            left = sorted(pos)
+            if pos:
+                quotes = self.market.quotes(list(pos))
+                fills = self.broker.execute([Order(b, "sell", 0.0, qty=q) for b, q in pos.items()], quotes)
+                for f in fills:
+                    self.store.add_trade(now or pd.Timestamp.now(tz="UTC"), f.base, f.side, f.qty, f.price, f.value,
+                                         f.fee, reason="vendita di emergenza", mode=self.broker.mode,
+                                         order_id=f.order_id)
+                left = sorted(b for b, q in self.broker.balances()[1].items()
+                              if b not in quotes or q * quotes[b].last >= self.cfg.min_order * 0.5)
+        except Exception as e:
+            log.error("vendita di emergenza non completata, riprovo: %s", e)
+            left = left or ["posizioni da verificare"]
+        st = self.state()
+        st["liquidate"] = bool(left)
+        self.save_state(st)
+        return fills, left
 
     def pause(self, on: bool):
         with self._lock:
@@ -274,7 +305,7 @@ class Engine:
         st = self.state()
         st["paused"] = on
         if not on:
-            st["stopped"], st["stop_reason"] = False, ""
+            st["stopped"], st["stop_reason"], st["liquidate"] = False, "", False
             st["peak_equity"] = None           # si riparte: nuovo punto di riferimento
             st["dd_alerts"] = []
         self.save_state(st)
@@ -303,6 +334,7 @@ class Engine:
             if rd["ready"] and not st.get("ready_notified") and self.broker.mode == "paper":
                 st["ready_notified"] = True
                 self.save_state(st)
+                self.store.set("ready_passed", now.isoformat())     # resta anche dopo il cambio di modalità
                 self.send("alert", explain.ready_message(rd))
 
     # ---------------------------------------------------------------- statistiche
@@ -327,14 +359,14 @@ class Engine:
         risk = self.settings()["risk_level"]
         errors = self.store.events(limit=100, level="error",
                                    since=((now or pd.Timestamp.now(tz="UTC")) - pd.Timedelta(days=7)).isoformat())
+        trades = self.store.trade_count(self.broker.mode)
         checks = [
             ("Almeno 6 settimane di prova dal vivo", s["days"] >= READY_MIN_DAYS,
              f"{s['days']:.0f} giorni su {READY_MIN_DAYS}"),
             ("In guadagno dopo le commissioni", s["ret"] > 0, explain.pct(s["ret"], d=2)),
             ("Perdita massima entro i limiti", s["max_dd"] > -BRAKE[risk] * 0.7,
              f"{explain.pct(s['max_dd'])} (limite {explain.pct(-BRAKE[risk] * 0.7, d=0)})"),
-            ("Abbastanza operazioni per giudicare", self.store.trade_count() >= READY_MIN_TRADES,
-             f"{self.store.trade_count()} su {READY_MIN_TRADES}"),
+            ("Abbastanza operazioni per giudicare", trades >= READY_MIN_TRADES, f"{trades} su {READY_MIN_TRADES}"),
             ("Nessun errore tecnico nell'ultima settimana", len(errors) == 0, f"{len(errors)} errori"),
         ]
         return {"ready": all(c[1] for c in checks), "checks": checks, "stats": s}

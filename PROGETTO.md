@@ -1,6 +1,6 @@
 # Progetto: bot di trading cripto con Telegram
 
-> Stato al 19/12/2026: strategia scelta e validata (vedi RICERCA.md), bot completo e testato. Manca solo la messa online (vedi GUIDA.md).
+> Stato al 22/12/2026: strategia validata (vedi RICERCA.md), bot completo, 37 test superati. Revisione del 22/12: corretti i casi rari (rete assente, prezzi mancanti, passaggio ai soldi veri). Manca la messa online (vedi GUIDA.md).
 
 ## Requisiti (dalle tue risposte)
 

@@ -65,6 +65,11 @@ class Config:
         from zoneinfo import ZoneInfo
         return ZoneInfo(self.timezone)
 
+    @property
+    def mode_name(self) -> str:
+        """paper (soldi finti) | demo (conto demo di OKX) | live (soldi veri)"""
+        return "demo" if self.mode == "live" and self.exchange_demo else self.mode
+
     def public(self) -> dict:
         d = asdict(self)
         for k in ("telegram_token", "exchange_api_key", "exchange_api_secret", "exchange_api_password"):

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from dataclasses import dataclass
 
 log = logging.getLogger("cryptobot.broker")
@@ -117,6 +118,7 @@ class LiveBroker:
             self.ex.set_sandbox_mode(True)
         self.ex.load_markets()
         self.cfg, self.store, self.market = cfg, store, market
+        self.mode = cfg.mode_name        # "live", oppure "demo" sul conto demo di OKX
         self._check_permissions()
 
     def _check_permissions(self):
@@ -142,11 +144,35 @@ class LiveBroker:
                 pos[base] = amt
         return cash, pos
 
+    def _wait_fill(self, res: dict, sym: str) -> dict:
+        """Gli ordini a mercato si completano in un attimo, ma non sempre subito: aspetta l'esito."""
+        oid, det = res.get("id"), res
+        for i in range(8):
+            try:
+                det = self.ex.fetch_order(oid, sym)
+                if float(det.get("filled") or 0) > 0 and det.get("status") in (None, "closed", "canceled"):
+                    return det
+            except Exception as e:
+                log.warning("esito dell'ordine %s non ancora disponibile: %s", oid, e)
+            time.sleep(0.5)
+        if not float(det.get("filled") or 0):
+            self.store.event("error", "order", f"Ordine {oid} su {sym} inviato ma esito sconosciuto: "
+                                               "controllalo nell'app dell'exchange")
+        return det
+
     def execute(self, orders: list[Order], quotes: dict) -> list[Fill]:
         fills = []
+        cash = None
         for o in sorted(orders, key=lambda x: x.side != "sell"):
             sym = self.market.symbols[o.base]
             try:
+                if o.side == "buy":
+                    # mai più della liquidità rimasta dopo le vendite, le commissioni e gli altri acquisti
+                    if cash is None:
+                        cash = self.balances()[0]
+                    o = Order(o.base, "buy", min(o.value, cash * (1 - self.cfg.fee - 0.001)))
+                    if o.value < self.cfg.min_order:
+                        continue
                 if o.side == "sell":
                     qty = float(self.ex.amount_to_precision(sym, o.qty))
                     if qty <= 0:
@@ -160,7 +186,7 @@ class LiveBroker:
                         qty = float(self.ex.amount_to_precision(sym, cost / quotes[o.base].ask))
                         res = self.ex.create_order(sym, "market", "buy", qty)
                 oid = res.get("id")
-                det = self.ex.fetch_order(oid, sym) if oid else res
+                det = self._wait_fill(res, sym) if oid else res
                 qty = float(det.get("filled") or 0.0)
                 avg = float(det.get("average") or det.get("price") or quotes[o.base].last)
                 fee = float((det.get("fee") or {}).get("cost") or qty * avg * self.cfg.fee)
@@ -168,6 +194,8 @@ class LiveBroker:
                     fee = fee * avg    # commissione pagata nella cripto comprata -> convertita
                 if qty > 0:
                     fills.append(Fill(o.base, o.side, qty, avg, qty * avg, abs(fee), oid))
+                if o.side == "buy":
+                    cash -= max(o.value, qty * avg) * (1 + self.cfg.fee)
             except Exception as e:
                 log.error("ordine %s %s fallito: %s", o.side, o.base, e)
                 self.store.event("error", "order", f"Ordine {o.side} {o.base} fallito: {e}")

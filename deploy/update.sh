@@ -2,7 +2,11 @@
 # Aggiorna il bot all'ultima versione e lo riavvia. I tuoi dati restano.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cp -f data/bot.db "data/backup-$(date +%Y%m%d-%H%M).db" 2>/dev/null || true
+# copia fatta da SQLite: include anche i dati più recenti, non ancora nel file principale
+if [ -f data/bot.db ]; then
+  .venv/bin/python -c 'import sys; from cryptobot.store import Store; Store("data/bot.db").backup(sys.argv[1])' \
+    "data/backup-$(date +%Y%m%d-%H%M).db"
+fi
 ls -1t data/backup-*.db 2>/dev/null | tail -n +8 | xargs -r rm -f
 git pull --ff-only
 .venv/bin/pip install -r requirements.txt -q

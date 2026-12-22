@@ -18,7 +18,8 @@ volta sola. Ti serve:
 2. Scrivi `/newbot`.
 3. Scegli un **nome**, ad esempio `Il mio Trading Bot`.
 4. Scegli uno **username** che finisca con `bot`, ad esempio `trading_mario_bot`.
-5. BotFather ti dà il **token** (tipo `123456789:AAH…`). Salvalo in una nota privata: ti servirà al passo 4.
+5. BotFather ti dà il **token** (tipo `123456789:AAH…`). Lascialo lì, nella chat con BotFather: lo copierai
+   al passo 4. Non inoltrarlo a nessuno.
 
 Se il token finisce in mani sbagliate: su BotFather scrivi `/revoke`, scegli il bot e ricevi un token nuovo.
 
@@ -164,7 +165,7 @@ Collegati al server come al passo 3.5, poi:
   con `journalctl -u cryptobot -n 50`. Se vedi *Unauthorized*, il token è sbagliato: correggilo con
   `nano ~/cryptobot/.env` (salva con Ctrl+O, Invio, Ctrl+X) e riavvia il bot.
 - **"Questo è un bot privato":** non hai ancora fatto l'abbinamento (passo 4) oppure scrivi da un altro account.
-- **Oracle dice "Out of capacity":** usa la shape E2.1.Micro, oppure riprova la A1 più tardi.
+- **Oracle dice "Out of capacity":** segui il passo 3.4, lo script riprova da solo.
 - **Ricevi l'avviso "Problema tecnico":** l'exchange non risponde. Il bot riprova da solo e ti avvisa quando
   torna tutto normale.
 
@@ -177,13 +178,16 @@ Lo faremo insieme passo per passo. In sintesi:
 
 1. Apri un conto su **OKX** (licenza europea MiCA). Completa la verifica dell'identità e attiva la
    **verifica in due passaggi (2FA)**.
-2. Prima di tutto prova il **conto demo** di OKX: ordini veri, soldi finti (`EXCHANGE_DEMO=true`).
+2. Prima di tutto prova il **conto demo** di OKX: ordini veri, soldi finti (`BOT_MODE=live` e
+   `EXCHANGE_DEMO=true`). La simulazione viene archiviata e si riparte da zero.
 3. Deposita i 100-200 € con un bonifico SEPA.
 4. Crea una **chiave API** con permessi **Lettura + Trading**. ❌ **Mai "Prelievo"**: il bot rifiuta di
    partire se la chiave lo permette. Limita la chiave all'**IP del tuo server**.
 5. Sul server scrivi le chiavi in `~/cryptobot/.env` e imposta `BOT_MODE=live`, `EXCHANGE_HOSTNAME=eea.okx.com`
    e la valuta `quote: EUR` (o `USDC`) in `config.yaml`. In Europa l'USDT non è più disponibile.
-6. Al primo avvio il bot chiede di scrivere `HO CAPITO I RISCHI`.
+6. Abilita i soldi veri dal server: `cd ~/cryptobot && .venv/bin/python -m cryptobot live`. Il bot controlla
+   che la prova sia superata (altrimenti si rifiuta) e chiede di scrivere `HO CAPITO I RISCHI`. Poi riavvialo
+   con `sudo systemctl restart cryptobot`. Il punto di partenza è il saldo reale, non quello simulato.
 
 **Tasse (Italia):** dal 2026 le plusvalenze sulle cripto sono tassate al 33%, senza franchigia, e vanno
 dichiarate (quadri RT e RW). Con `/esporta` hai il file di tutte le operazioni per il commercialista.

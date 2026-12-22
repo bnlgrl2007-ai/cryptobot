@@ -7,7 +7,6 @@ nei test storici e dal bot dal vivo, quindi ciò che si testa è esattamente ci�
 """
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 
 from . import indicators as ind
