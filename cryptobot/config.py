@@ -32,7 +32,7 @@ class Config:
     initial_capital: float = 100.0      # capitale iniziale della simulazione, in `quote`
     fee: float = 0.001                  # commissione per operazione (OKX livello base: 0,10%)
     slippage: float = 0.0005            # scostamento prudenziale oltre allo spread
-    rebalance_band: float = 0.03        # ignora aggiustamenti sotto il 3% del capitale
+    rebalance_band: float = 0.02        # ignora aggiustamenti sotto il 2% del capitale (come nei test)
     min_order: float = 2.0              # ordine minimo in `quote`
 
     # --- strategia e rischio

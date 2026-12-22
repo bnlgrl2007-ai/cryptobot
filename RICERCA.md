@@ -65,6 +65,15 @@ Anno per anno (Equilibrato, stesso replay): 2022 da luglio -21% (Bitcoin -14%), 
 2024 +25% (+124%), 2025 +12% (-7%), 2026 +27% (-48%). Negli anni di forte rialzo Bitcoin ha reso di più:
 il bot guadagna terreno quando il mercato scende.
 
+### Operazione per operazione (Equilibrato, stesso replay)
+701 operazioni complete (dal primo acquisto all'uscita), circa 157 all'anno, durata media 7 giorni. Importi
+per ogni 100 $ di conto:
+
+- in guadagno il 33%, con una vincita media di 1,54 $; in perdita il 67%, con una perdita media di 0,45 $;
+- la migliore +44,8 $ (SOL, 2023), la peggiore -9,9 $; oltre i 10 $ di guadagno solo 9 operazioni;
+- **quasi tutto il profitto viene da 5 operazioni:** senza quelle, da 100 $ si arriverebbe a circa 106 $.
+  È il limite più importante: se in futuro non capitano, il bot non guadagna.
+
 ## 4. Limiti, detti chiaramente
 
 - **Il passato non garantisce il futuro.** Questi numeri sono la stima più onesta possibile, non una promessa.

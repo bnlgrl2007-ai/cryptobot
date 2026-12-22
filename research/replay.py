@@ -49,7 +49,7 @@ def build_data(tf="4h"):
 
 
 def replay(start="2022-07-01", end=None, capital=100.0, risk="equilibrato", fee=0.001, slip=0.0005,
-           band=0.02, min_order=2.0, brake=True, data=None, verbose=True):
+           band=Config.rebalance_band, min_order=Config.min_order, brake=True, data=None, verbose=True):
     closes, dvol, opens, btc = data or build_data()
     tmp = tempfile.mkdtemp()
     cfg = Config(initial_capital=capital, fee=fee, slippage=slip, rebalance_band=band, min_order=min_order,
@@ -87,6 +87,6 @@ if __name__ == "__main__":
     ap.add_argument("--end", default=None)
     ap.add_argument("--capital", type=float, default=100.0)
     ap.add_argument("--risk", default="equilibrato")
-    ap.add_argument("--band", type=float, default=0.02)
+    ap.add_argument("--band", type=float, default=Config.rebalance_band)
     a = ap.parse_args()
     replay(a.start, a.end, a.capital, a.risk, band=a.band)
