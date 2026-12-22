@@ -79,8 +79,10 @@ paga niente. I posti si liberano a ondate.
    tentativi su quella strada e risponde *TooManyRequests*.
 
 ### 3.4-bis Tentativi anche a PC spento (con GitHub)
-Se il posto non arriva in giornata, i tentativi li fa GitHub ogni 15 minuti, giorno e notte, gratis.
-Per farlo GitHub ha bisogno di una **chiave API** di Oracle. 🔒 È un'altra password: va solo nei
+Se il posto non arriva in giornata, i tentativi li fa GitHub due volte all'ora, giorno e notte, gratis.
+Sono volutamente pochi: GitHub vieta di tenere occupati i suoi computer in modo sproporzionato.
+Per farlo GitHub ha bisogno di una **chiave API** di Oracle. 🔒 Permette di fare tutto nel tuo
+account Oracle, quindi è come una password: va solo nei
 "secrets" di GitHub, mai in chat, nemmeno a Claude.
 
 **A. Crea la chiave su Oracle (dal PC)**
@@ -100,7 +102,7 @@ Per farlo GitHub ha bisogno di una **chiave API** di Oracle. 🔒 È un'altra pa
 **C. Accendi i tentativi**
 1. Ferma la Cloud Shell (Ctrl + C): basta un metodo alla volta.
 2. Apri `https://github.com/bnlgrl2007-ai/cryptobot/actions` → a sinistra **Crea server Oracle** →
-   **Run workflow** → **Run workflow**. Poi riparte da solo ogni 15 minuti.
+   **Run workflow** → **Run workflow**. Poi riparte da solo due volte all'ora.
 3. Ogni giro è una riga nella lista: ✅ verde = giro finito (posto esaurito, si riprova), ❌ rossa =
    errore da guardare con Claude. I log sono pubblici, per questo non mostrano l'indirizzo IP.
 4. Quando un giro scrive **SERVER PRONTO!**, l'automazione si spegne da sola. L'IP lo trovi in

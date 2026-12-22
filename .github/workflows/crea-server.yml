@@ -1,4 +1,6 @@
-# Prova a creare il server Oracle gratuito ogni 15 minuti, anche a PC spento.
+# Prova a creare il server Oracle gratuito due volte all'ora, anche a PC spento.
+# Ogni giro dura circa 2 minuti e poi si chiude: le condizioni di GitHub Actions vietano gli usi che
+# pesano sui loro computer in modo sproporzionato, quindi niente cicli che restano accesi tutto il giorno.
 # Serve solo finché Oracle non ha posto: appena il server esiste, si spegne da sola.
 #
 # Richiede due "secrets" del repository (Settings -> Secrets and variables -> Actions):
@@ -9,7 +11,7 @@ name: Crea server Oracle
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   tenta:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 8
     steps:
       - name: Controlla i secrets
         id: pronto
@@ -72,11 +74,11 @@ jobs:
           echo "OCI_TENANCY=$(grep '^tenancy=' ~/.oci/campi | cut -d= -f2- | tr -d '[:space:]')" >> "$GITHUB_ENV"
           echo "OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING=True" >> "$GITHUB_ENV"
 
-      - name: Tentativi per 14 minuti
+      - name: Due tentativi
         id: crea
         if: steps.pronto.outputs.ok == 'si'
         env:
-          DURATA: "840"
+          DURATA: "100"
         run: bash deploy/oracle-crea-server.sh
 
       - name: Server pronto, spengo l'automazione

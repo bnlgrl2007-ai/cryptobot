@@ -145,11 +145,15 @@ echo
 echo "== Tentativi (lascia aperta questa finestra; per fermare: Ctrl + C) =="
 i=0
 INIZIO=$(date +%s)
-while true; do
-  if [ "$DURATA" -gt 0 ] && [ $(( $(date +%s) - INIZIO )) -ge "$DURATA" ]; then
+# Aspetta $1 secondi; se il turno finirebbe prima, chiude subito invece di restare acceso a vuoto.
+pausa() {
+  if [ "$DURATA" -gt 0 ] && [ $(( $(date +%s) - INIZIO + $1 )) -ge "$DURATA" ]; then
     echo "Nessun posto libero in questo turno: si riprova al prossimo."
     exit 0
   fi
+  sleep "$1"
+}
+while true; do
   i=$((i + 1))
   ORA=$(date +%H:%M)
   ID=$(oci --no-retry compute instance launch \
@@ -173,13 +177,13 @@ while true; do
   ERR=$(cat "$LAVORO/errore")
   if grep -qi 'capacity' <<<"$ERR"; then
     echo "$ORA  tentativo $i: posto esaurito, riprovo tra $((ATTESA / 60)) minuto"
-    sleep "$ATTESA"
+    pausa "$ATTESA"
   elif grep -qiE 'TooManyRequests|"status": 429' <<<"$ERR"; then
     echo "$ORA  tentativo $i: Oracle chiede di rallentare, aspetto $((ATTESA_LENTA / 60)) minuti"
-    sleep "$ATTESA_LENTA"
+    pausa "$ATTESA_LENTA"
   elif grep -qiE '"status": 5[0-9][0-9]|timed? ?out|Connection|RequestException' <<<"$ERR"; then
     echo "$ORA  tentativo $i: errore temporaneo di Oracle, riprovo tra $((ATTESA_ERRORE / 60)) minuti"
-    sleep "$ATTESA_ERRORE"
+    pausa "$ATTESA_ERRORE"
     # Se nel frattempo il server è stato creato comunque, non ne faccio un secondo.
     ESISTE=$(server_esistente)
     if [ -n "$ESISTE" ]; then
